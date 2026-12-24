@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { decideDraft } from "./draft.js";
+import { isForeignEmail } from "./email-check.js";
 import { toSites } from "./osm.js";
 import { extractEmails } from "./parse-html.js";
 import type { Report, Weakness } from "./report.js";
@@ -8,22 +10,75 @@ import { formatReport } from "./save-report.js";
 
 const CHECK_LINE = "- Check manually";
 
+const DEMO_URL = "https://demo.example/";
+
+function makeWeakness(kind: Weakness["kind"]): Weakness {
+  return { title: "t", explanation: "e", url: "u", quote: "q", kind };
+}
+
 function format(kind: Weakness["kind"]): string {
-  const weakness: Weakness = {
-    title: "t",
-    explanation: "e",
-    url: "u",
-    quote: "q",
-    kind,
-  };
+  const weakness = makeWeakness(kind);
   const report: Report = { weaknesses: [weakness], email: null, problem: null };
   return formatReport(
     "https://a.com",
     report,
     { confirmed: [weakness], rejected: [] },
     new Map(),
+    { ok: false, reason: "test" },
   );
 }
+
+function isDraftKept(
+  kind: Weakness["kind"],
+  body: string,
+  rejected: Weakness[] = [],
+): boolean {
+  const weakness = makeWeakness(kind);
+  const report: Report = {
+    weaknesses: [weakness],
+    email: { subject: "s", body },
+    problem: null,
+  };
+  return decideDraft(report, { confirmed: [weakness], rejected }, DEMO_URL).ok;
+}
+
+test("the email draft is kept only when the code can stand behind it", () => {
+  assert.equal(isDraftKept("stated", `Hi, see ${DEMO_URL}`), true);
+  assert.equal(isDraftKept("stated", "Hi, see https://demo.example"), true);
+  assert.equal(isDraftKept("missing", `Hi, see ${DEMO_URL}`), false);
+  assert.equal(isDraftKept("stated", "Hi, no link here"), false);
+  assert.equal(
+    isDraftKept("stated", `Hi, see ${DEMO_URL}`, [makeWeakness("stated")]),
+    false,
+  );
+});
+
+test("emails on another company's domain are flagged", () => {
+  assert.equal(isForeignEmail("info@shop.com", "shop.com"), false);
+  assert.equal(isForeignEmail("joe@gmail.com", "shop.com"), false);
+  assert.equal(isForeignEmail("sales@domainmarket.com", "shop.com"), true);
+});
+
+test("a draft shows its text and a Gmail button for trusted emails only", () => {
+  const html = renderPage(
+    [
+      {
+        host: "a.com",
+        name: "A",
+        url: "https://a.com",
+        emails: ["tom@a.com", "x@other.com"],
+        draft: { subject: "Hello there", body: "Line one [demo link]" },
+        status: "approved",
+      },
+    ],
+    "approved",
+  );
+  assert.ok(html.includes("Line one"));
+  assert.ok(html.includes("Replace before sending: [demo link]"));
+  assert.ok(html.includes("to=tom%40a.com"));
+  assert.ok(html.includes("su=Hello%20there"));
+  assert.equal(html.split("mail.google.com").length - 1, 1);
+});
 
 test("only missing findings get the manual check note", () => {
   assert.ok(format("missing").includes(CHECK_LINE));

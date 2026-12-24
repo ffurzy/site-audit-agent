@@ -1,3 +1,5 @@
+import { isForeignEmail } from "./email-check.js";
+import type { Email } from "./report.js";
 import type { Site, SiteStatus } from "./sites.js";
 
 const TABS: Record<SiteStatus, string> = {
@@ -34,7 +36,10 @@ export function renderPage(sites: Site[], status: SiteStatus): string {
   th { text-align: left; }
   td { overflow-wrap: anywhere; }
   .error { color: #b00020; }
-  button { font: inherit; padding: 6px 14px; margin: 0 8px 8px 0; cursor: pointer; }
+  button { font: inherit; padding: 6px 14px; margin: 0 8px 8px 0; cursor: pointer; white-space: nowrap; }
+  .button { display: inline-block; padding: 4px 12px; margin: 6px 0 10px; border: 1px solid; border-radius: 6px; text-decoration: none; }
+  .draft td { border-top: none; padding-top: 0; }
+  pre { font: inherit; white-space: pre-wrap; background: #f4f4f4; padding: 12px 16px; margin: 8px 0 0; max-width: 720px; }
 </style>
 <h1>Website review</h1>
 <nav>${tabs}</nav>
@@ -56,7 +61,8 @@ function renderRow(site: Site, currentStatus: SiteStatus): string {
     site.screenshotError &&
       `<strong class="error">${escapeHtml(site.screenshotError)}</strong>`,
     site.report && `<a href="/report?host=${host}">Open report</a>`,
-    site.auditError && `Audit failed: ${escapeHtml(site.auditError)}`,
+    site.report && !site.draft && "No email draft: the reason is in the report",
+    site.auditError && `No audit: ${escapeHtml(site.auditError)}`,
   ].filter(Boolean);
 
   const buttons = Object.entries({
@@ -82,18 +88,54 @@ function renderRow(site: Site, currentStatus: SiteStatus): string {
 ${buttons}</form></td>
 <td><a href="${escapeHtml(getMapsUrl(site))}" target="_blank" rel="noreferrer">Open map</a><br>
 <small>${escapeHtml(site.address ?? "")}</small></td>
-</tr>`;
+</tr>${renderDraft(site)}`;
 }
 
 function renderEmails(site: Site): string {
   if (!site.emails?.length)
     return site.visited ? "Not found" : "Not checked yet";
-  return site.emails
-    .map((email) => {
-      const safe = escapeHtml(email);
-      return `<a href="mailto:${safe}">${safe}</a>`;
-    })
-    .join("<br>");
+  return site.emails.map((email) => renderEmail(email, site)).join("<br>");
+}
+
+function renderEmail(email: string, site: Site): string {
+  const safe = escapeHtml(email);
+  const link = `<a href="mailto:${safe}">${safe}</a>`;
+
+  if (isForeignEmail(email, site.host)) {
+    return `${link}<br><small class="error">Another company's domain, check manually</small>`;
+  }
+  if (!site.draft) return link;
+
+  const gmailUrl = escapeHtml(getGmailUrl(email, site.draft));
+  return `${link}<br><a class="button" href="${gmailUrl}" target="_blank" rel="noreferrer">Open in Gmail</a>`;
+}
+
+function renderDraft(site: Site): string {
+  if (!site.draft) return "";
+  const { subject, body } = site.draft;
+
+  // Text in square brackets, such as "[demo link]", must not reach a client.
+  const placeholders = [...new Set(`${subject} ${body}`.match(/\[[^\]]+\]/g))];
+  const warning = placeholders.length
+    ? `<br><strong class="error">Replace before sending: ${escapeHtml(placeholders.join(", "))}</strong>`
+    : "";
+
+  return `<tr class="draft"><td colspan="5">
+<strong>Email draft.</strong> Subject: ${escapeHtml(subject)}${warning}
+<pre>${escapeHtml(body)}</pre></td></tr>`;
+}
+
+/** Opens a new Gmail message with everything filled in. Sending is up to you. */
+function getGmailUrl(to: string, draft: Email): string {
+  const params = new URLSearchParams({
+    view: "cm",
+    fs: "1",
+    to,
+    su: draft.subject,
+    body: draft.body,
+  });
+  // Gmail expects spaces as %20. A real plus sign is already written as %2B.
+  return `https://mail.google.com/mail/?${params.toString().replaceAll("+", "%20")}`;
 }
 
 /** A search link: it needs no API key and stores no Google data. */

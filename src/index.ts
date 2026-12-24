@@ -10,4 +10,5 @@ const result = await auditSite(siteUrl);
 
 console.log(`Confirmed: ${result.confirmed}, rejected: ${result.rejected}`);
 console.log(`Email: ${result.emails.join(", ") || "not found"}`);
+console.log(`Email draft: ${result.draft ? "included" : "not included"}`);
 console.log(`Report saved: ${result.path}`);

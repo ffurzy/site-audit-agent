@@ -4,7 +4,7 @@ const weaknessSchema = z.object({
   title: z.string().describe("The problem in a few words"),
   explanation: z
     .string()
-    .describe("Why this costs the shop customers, 1-2 sentences"),
+    .describe("Why this costs the business customers, 1-2 sentences"),
   url: z
     .string()
     .describe("The page where you saw it, exactly as fetch_page returned it"),
@@ -18,18 +18,18 @@ const weaknessSchema = z.object({
     ),
 });
 
-const emailSchema = z.object({
+export const emailSchema = z.object({
   subject: z.string(),
-  body: z
-    .string()
-    .describe("Short friendly email to the owner in English, under 150 words"),
+  body: z.string().describe("Email to the owner, written by the email rules"),
 });
 
 export const reportSchema = z.object({
   weaknesses: z.array(weaknessSchema).max(3),
   email: emailSchema
     .nullable()
-    .describe("null if the website could not be read"),
+    .describe(
+      "null if the website could not be read or no weakness is of kind stated",
+    ),
   problem: z
     .string()
     .nullable()
@@ -37,6 +37,7 @@ export const reportSchema = z.object({
 });
 
 export type Weakness = z.infer<typeof weaknessSchema>;
+export type Email = z.infer<typeof emailSchema>;
 export type Report = z.infer<typeof reportSchema>;
 
 export const reportJsonSchema = z.toJSONSchema(reportSchema, {

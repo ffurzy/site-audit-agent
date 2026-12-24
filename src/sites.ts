@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { z } from "zod";
+import { emailSchema } from "./report.js";
 
 const SITES_FILE = "data/sites.json";
 
@@ -16,6 +17,8 @@ const siteSchema = z.object({
   screenshot: z.string().optional(),
   screenshotError: z.string().optional(),
   report: z.string().optional(),
+  /** The email that passed all checks, ready to open in Gmail. */
+  draft: emailSchema.optional(),
   auditError: z.string().optional(),
   emails: z.array(z.string()).optional(),
 });

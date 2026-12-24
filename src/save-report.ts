@@ -2,17 +2,18 @@ import { mkdir, writeFile } from "node:fs/promises";
 import type { Report } from "./report.js";
 import type { VerifiedWeaknesses } from "./verify.js";
 
-export async function saveReport(
+export function formatReport(
   siteUrl: string,
   report: Report,
   { confirmed, rejected }: VerifiedWeaknesses,
-): Promise<string> {
+  emails: Map<string, string>,
+): string {
   const lines = [`# Website audit: ${siteUrl}`, ""];
 
   if (report.problem) lines.push(`**Problem:** ${report.problem}`, "");
 
   lines.push(`## Weaknesses (${confirmed.length} confirmed)`, "");
-  for (const { title, explanation, url, quote } of confirmed) {
+  for (const { title, explanation, url, quote, kind } of confirmed) {
     lines.push(
       `### ${title}`,
       "",
@@ -20,8 +21,11 @@ export async function saveReport(
       "",
       `- Page: ${url}`,
       `- Quote: "${quote}"`,
-      "",
     );
+    if (kind === "missing") {
+      lines.push("- Check manually: not found on the pages the agent opened");
+    }
+    lines.push("");
   }
   if (rejected.length > 0) {
     lines.push(
@@ -30,7 +34,11 @@ export async function saveReport(
     );
   }
 
-  lines.push("## Email", "");
+  lines.push("## Contact emails", "");
+  if (emails.size === 0) lines.push("Not found on the pages the agent opened.");
+  for (const [email, page] of emails) lines.push(`- ${email} (${page})`);
+
+  lines.push("", "## Email", "");
   if (report.email && confirmed.length > 0 && rejected.length === 0) {
     lines.push(`**Subject:** ${report.email.subject}`, "", report.email.body);
   } else {
@@ -39,10 +47,17 @@ export async function saveReport(
     );
   }
 
+  return lines.join("\n") + "\n";
+}
+
+export async function saveReport(
+  siteUrl: string,
+  content: string,
+): Promise<string> {
   await mkdir("results", { recursive: true });
   const host = new URL(siteUrl).hostname;
   const time = new Date().toISOString().slice(0, 19).replaceAll(":", "-");
   const path = `results/${host}-${time}.md`;
-  await writeFile(path, lines.join("\n") + "\n");
+  await writeFile(path, content);
   return path;
 }

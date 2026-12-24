@@ -22,6 +22,23 @@ export function extractLinks(html: string, baseUrl: string): string[] {
   return [...links];
 }
 
+export function extractEmails(text: string, links: string[]): string[] {
+  const mailtoLinks = links
+    .filter((link) => link.startsWith("mailto:"))
+    .join(" ")
+    .replaceAll("mailto:", " ");
+
+  const found = `${mailtoLinks} ${text}`.match(
+    /[a-z0-9._+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}/gi,
+  );
+  const emails = (found ?? []).map((email) => email.toLowerCase());
+
+  // "logo@2x.png" looks like an email but is an image name.
+  return [...new Set(emails)].filter(
+    (email) => !/\.(png|jpe?g|gif|webp|svg)$/.test(email),
+  );
+}
+
 function decodeEntities(text: string): string {
   return text
     .replace(/&nbsp;/g, " ")

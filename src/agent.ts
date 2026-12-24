@@ -1,5 +1,5 @@
 import { createSdkMcpServer, query } from "@anthropic-ai/claude-agent-sdk";
-import { createFetchPageTool } from "./fetch-page-tool.js";
+import { createFetchPageTool, type Notebook } from "./fetch-page-tool.js";
 import { reportJsonSchema, reportSchema, type Report } from "./report.js";
 
 const FETCH_PAGE = "mcp__site__fetch_page";
@@ -24,11 +24,11 @@ export class AgentError extends Error {}
 
 export async function runAgent(
   siteUrl: string,
-  pages: Map<string, string>,
+  notebook: Notebook,
 ): Promise<Report> {
   const siteServer = createSdkMcpServer({
     name: "site",
-    tools: [createFetchPageTool(siteUrl, pages)],
+    tools: [createFetchPageTool(siteUrl, notebook)],
   });
 
   const messages = query({
@@ -53,19 +53,19 @@ export async function runAgent(
     if (message.type === "assistant") {
       for (const block of message.message.content) {
         if (block.type === "tool_use" && block.name === FETCH_PAGE) {
-          console.log("Открываю:", block.input);
+          console.log("Opening:", block.input);
         }
       }
     }
 
     if (message.type === "result") {
       if (message.subtype !== "success" || message.is_error) {
-        throw new AgentError(`Агент не закончил работу: ${message.subtype}`);
+        throw new AgentError(`The agent did not finish: ${message.subtype}`);
       }
-      console.log(`Стоимость: $${message.total_cost_usd.toFixed(3)}`);
+      console.log(`Cost: $${message.total_cost_usd.toFixed(3)}`);
       return reportSchema.parse(message.structured_output);
     }
   }
 
-  throw new AgentError("Агент не вернул результат");
+  throw new AgentError("The agent returned no result");
 }

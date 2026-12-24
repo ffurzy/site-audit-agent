@@ -11,6 +11,11 @@ const weaknessSchema = z.object({
   quote: z
     .string()
     .describe("Exact text copied from that page, without changes"),
+  kind: z
+    .enum(["stated", "missing"])
+    .describe(
+      "stated = the quote itself shows the problem, missing = something was not found on the pages you opened",
+    ),
 });
 
 const emailSchema = z.object({

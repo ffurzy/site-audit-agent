@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { verifyWeaknesses } from "./verify.js";
+import type { Weakness } from "./report.js";
 
 const url = "https://shop.com/";
 const pages = new Map([
@@ -8,26 +9,32 @@ const pages = new Map([
 ]);
 
 function check(quote: string, pageUrl = url): number {
-  const weakness = { title: "t", explanation: "e", url: pageUrl, quote };
+  const weakness: Weakness = {
+    title: "t",
+    explanation: "e",
+    url: pageUrl,
+    quote,
+    kind: "stated",
+  };
   return verifyWeaknesses([weakness], pages).confirmed.length;
 }
 
-test("настоящая цитата подтверждается", () => {
+test("a real quote is confirmed", () => {
   assert.equal(check("Prices vary, please ask in person."), 1);
 });
 
-test("другие кавычки и пробелы не мешают", () => {
+test("different quotation marks and spaces do not matter", () => {
   assert.equal(check("joe's   auto"), 1);
 });
 
-test("выдуманная цитата отклоняется", () => {
+test("an invented quote is rejected", () => {
   assert.equal(check("Free oil change"), 0);
 });
 
-test("пустая цитата отклоняется", () => {
+test("an empty quote is rejected", () => {
   assert.equal(check(""), 0);
 });
 
-test("цитата с непрочитанной страницы отклоняется", () => {
+test("a quote from an unread page is rejected", () => {
   assert.equal(check("Prices vary", "https://shop.com/prices"), 0);
 });

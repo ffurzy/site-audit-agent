@@ -1,14 +1,18 @@
 import { tool } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 import { fetchPage } from "./fetch-page.js";
-import { extractLinks, extractText } from "./parse-html.js";
+import { extractEmails, extractLinks, extractText } from "./parse-html.js";
 
 const MAX_TEXT_LENGTH = 20_000;
 
-export function createFetchPageTool(
-  siteUrl: string,
-  pages: Map<string, string>,
-) {
+export type Notebook = {
+  /** Page address -> its text. */
+  pages: Map<string, string>;
+  /** Email -> the page where it was found. */
+  emails: Map<string, string>;
+};
+
+export function createFetchPageTool(siteUrl: string, notebook: Notebook) {
   return tool(
     "fetch_page",
     "Opens one page of the audited website and returns its text and links. Read-only.",
@@ -30,13 +34,18 @@ export function createFetchPageTool(
       }
 
       const text = extractText(page.html);
-      pages.set(page.url, text);
+      const links = extractLinks(page.html, page.url);
+
+      notebook.pages.set(page.url, text);
+      for (const email of extractEmails(text, links)) {
+        if (!notebook.emails.has(email)) notebook.emails.set(email, page.url);
+      }
 
       const result = {
         url: page.url,
         text: text.slice(0, MAX_TEXT_LENGTH),
         isTruncated: text.length > MAX_TEXT_LENGTH,
-        links: extractLinks(page.html, page.url),
+        links,
       };
       return { content: [{ type: "text", text: JSON.stringify(result) }] };
     },

@@ -10,13 +10,13 @@ export async function fetchPage(url: string): Promise<PageResult> {
       return {
         ok: false,
         url,
-        reason: `Сайт ответил ошибкой ${response.status}`,
+        reason: `The website returned error ${response.status}`,
       };
     }
 
     const contentType = response.headers.get("content-type") ?? "";
     if (!contentType.includes("text/html")) {
-      return { ok: false, url, reason: `Это не веб-страница: ${contentType}` };
+      return { ok: false, url, reason: `Not a web page: ${contentType}` };
     }
 
     const html = await response.text();

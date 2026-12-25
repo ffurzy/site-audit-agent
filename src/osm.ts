@@ -2,6 +2,10 @@ import { z } from "zod";
 import type { Site } from "./sites.js";
 
 const HEADERS = { "User-Agent": "site-audit-agent/0.1" };
+// The public map server queues requests when it is busy, so we give the search
+// 60 seconds on the server and wait a little longer for the answer to arrive.
+const SEARCH_SECONDS = 60;
+const REQUEST_TIMEOUT_MS = 90_000;
 const SOCIAL_HOSTS = /(^|\.)(facebook|instagram|yelp|google|linktr)\.\w+$/;
 
 const citySchema = z.array(
@@ -13,7 +17,14 @@ const citySchema = z.array(
 
 const shopsSchema = z.object({
   elements: z.array(z.object({ tags: z.record(z.string(), z.string()) })),
+  // Overpass answers "200 OK" with a remark when it ran out of time or memory.
+  remark: z.string().optional(),
 });
+
+/** The map server is busy, down or unreachable. Trying again later usually helps. */
+export class MapServerError extends Error {
+  override name = "MapServerError";
+}
 
 export type Tags = Record<string, string>;
 
@@ -27,13 +38,19 @@ export async function findShops(city: string): Promise<Tags[]> {
   console.log(`Searching in: ${found.display_name}`);
 
   const [south, north, west, east] = found.boundingbox.map(Number);
-  const overpassQuery = `[out:json][timeout:25];nwr["shop"="car_repair"](${south},${west},${north},${east});out tags;`;
+  const overpassQuery = `[out:json][timeout:${SEARCH_SECONDS}];nwr["shop"="car_repair"](${south},${west},${north},${east});out tags;`;
   const shops = shopsSchema.parse(
     await requestJson("https://overpass-api.de/api/interpreter", {
       method: "POST",
       body: new URLSearchParams({ data: overpassQuery }),
     }),
   );
+  // A cut-off search would look like "few shops here", so it counts as a failure.
+  if (shops.remark) {
+    throw new MapServerError(
+      `overpass-api.de could not finish the search (${shops.remark})`,
+    );
+  }
   return shops.elements.map((element) => element.tags);
 }
 
@@ -74,13 +91,24 @@ function getAddress(tags: Tags, city: string): string {
 }
 
 async function requestJson(url: string, init?: RequestInit): Promise<unknown> {
-  const response = await fetch(url, {
-    ...init,
-    headers: HEADERS,
-    signal: AbortSignal.timeout(30_000),
-  });
-  if (!response.ok) {
-    throw new Error(`${new URL(url).hostname} returned ${response.status}`);
+  const host = new URL(url).hostname;
+  try {
+    const response = await fetch(url, {
+      ...init,
+      headers: HEADERS,
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    if (!response.ok) {
+      throw new MapServerError(`${host} returned error ${response.status}`);
+    }
+    // The timeout also covers the download, so reading the body stays in here.
+    return await response.json();
+  } catch (error) {
+    if (error instanceof MapServerError) throw error;
+    const isTimeout = error instanceof Error && error.name === "TimeoutError";
+    const problem = isTimeout
+      ? `did not answer in ${REQUEST_TIMEOUT_MS / 1000} seconds`
+      : "could not be reached";
+    throw new MapServerError(`${host} ${problem}`, { cause: error });
   }
-  return response.json();
 }

@@ -1,4 +1,4 @@
-import { findShops, toSites } from "./osm.js";
+import { findShops, MapServerError, toSites, type Tags } from "./osm.js";
 import { addSites, loadSites, mergeEmails, updateSite } from "./sites.js";
 
 const city = process.argv[2];
@@ -8,7 +8,18 @@ if (!city || !Number.isInteger(limit) || limit < 0) {
   process.exit(1);
 }
 
-const shops = await findShops(city);
+// The map is asked before anything is saved, so a failed search leaves the list as it was.
+let shops: Tags[];
+try {
+  shops = await findShops(city);
+} catch (error) {
+  if (!(error instanceof MapServerError)) throw error;
+  console.error(`Search failed: ${error.message}.`);
+  console.error(
+    "Your list was not changed. The public map server is often busy: wait a minute and try again.",
+  );
+  process.exit(1);
+}
 const found = toSites(shops, city);
 const known = new Map(loadSites().map((site) => [site.host, site]));
 

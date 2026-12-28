@@ -6,7 +6,7 @@ import {
 } from "node:http";
 import { text } from "node:stream/consumers";
 import { z } from "zod";
-import { renderPage } from "./review-page.js";
+import { getRowId, renderPage } from "./review-page.js";
 import { loadSites, updateSite } from "./sites.js";
 
 const PORT = 4000;
@@ -17,6 +17,11 @@ const decisionSchema = z.object({
   host: z.string(),
   from: statusSchema,
   status: z.enum(["approved", "rejected"]),
+});
+// A browser leaves an unticked checkbox out of the form, so "sent" may be missing.
+const sentSchema = z.object({
+  host: z.string(),
+  sent: z.literal("on").optional(),
 });
 
 const server = createServer((request, response) => {
@@ -38,21 +43,35 @@ async function handle(
     ({ host }) => host === url.searchParams.get("host"),
   );
 
-  if (request.method === "POST" && url.pathname === "/decide") {
+  if (request.method === "POST") {
     // Other websites must not be able to press our buttons.
     if (request.headers.origin !== ORIGIN) {
       return send(response, 403, "text/plain", "Forbidden");
     }
-    const form = new URLSearchParams(await text(request));
-    const decision = decisionSchema.safeParse(Object.fromEntries(form));
-    if (!decision.success)
-      return send(response, 400, "text/plain", "Bad request");
+    const form = Object.fromEntries(new URLSearchParams(await text(request)));
 
-    updateSite(decision.data.host, { status: decision.data.status });
-    response
-      .writeHead(303, { Location: `/?status=${decision.data.from}` })
-      .end();
-    return;
+    if (url.pathname === "/decide") {
+      const decision = decisionSchema.safeParse(form);
+      if (!decision.success)
+        return send(response, 400, "text/plain", "Bad request");
+
+      updateSite(decision.data.host, { status: decision.data.status });
+      return redirect(response, `/?status=${decision.data.from}`);
+    }
+    if (url.pathname === "/sent") {
+      const mark = sentSchema.safeParse(form);
+      if (!mark.success)
+        return send(response, 400, "text/plain", "Bad request");
+
+      const sentAt = mark.data.sent ? new Date().toISOString() : undefined;
+      updateSite(mark.data.host, { sentAt });
+      // The anchor brings you back to the same row after the page reloads.
+      return redirect(
+        response,
+        `/?status=approved#${getRowId(mark.data.host)}`,
+      );
+    }
+    return send(response, 404, "text/plain", "Not found");
   }
 
   if (url.pathname === "/") {
@@ -66,6 +85,10 @@ async function handle(
     return send(response, 200, "text/plain", await readFile(site.report));
   }
   send(response, 404, "text/plain", "Not found");
+}
+
+function redirect(response: ServerResponse, location: string): void {
+  response.writeHead(303, { Location: location }).end();
 }
 
 function send(

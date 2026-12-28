@@ -28,7 +28,7 @@ Only one step is an agent: the audit. The model chooses which pages to open and 
 - **Quotes are checked in code.** The prompt asks the model not to invent anything, but a prompt is not a guarantee. Each quote must appear in the text of a page the agent opened, or the finding is removed. If any finding is removed, the email draft is dropped too.
 - **"Missing" is not the same as "stated".** A quote can prove what a page says, not that something is absent. Findings such as "no opening hours" are marked for a manual check and are kept out of the email.
 - **The email has to pass checks.** A draft is kept only if at least one finding is proven by the website's own words. If a demo link is set, the text must contain it. Otherwise the report says why there is no draft.
-- **A person sends the email.** The review page shows the draft and an "Open in Gmail" link that fills in a new message. Placeholders left in the text, such as `[demo link]`, get a warning. An address on another company's domain gets a warning instead of the link.
+- **A person sends the email.** The review page shows the draft and an "Open in Gmail" link that fills in a new message. Placeholders left in the text, such as `[demo link]`, get a warning. An address on another company's domain gets a warning instead of the link. After sending, you tick "Email sent" on the page, and the mark is saved with the list.
 - **Failure is a valid answer.** If a website does not open, the report gives the reason and contains no findings or email. Batch audits skip such websites before spending money.
 - **Limits.** Each audit stops after 15 turns or at about $0.30. Audits during development cost $0.02 to $0.06.
 
@@ -99,7 +99,7 @@ pnpm find-sites "New York" 20   # add up to 20 new websites to the list
 pnpm screenshots                # take screenshots and look for emails
 pnpm review                     # approve or reject at http://localhost:4000
 pnpm audit-approved             # audit the approved websites
-pnpm review                     # read the drafts and open them in Gmail
+pnpm review                     # read the drafts, open them in Gmail, tick "Email sent"
 ```
 
 Only `pnpm start` and `pnpm audit-approved` use the paid API. The website list is saved in `data/` and reports in `results/`. Git ignores both.

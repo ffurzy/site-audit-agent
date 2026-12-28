@@ -16,10 +16,13 @@ export function renderPage(sites: Site[], status: SiteStatus): string {
       return `<a href="/?status=${key}"${current}>${label} (${count})</a>`;
     })
     .join("");
-  const rows = sites
-    .filter((site) => site.status === status)
-    .map((site) => renderRow(site, status))
-    .join("");
+  const shown = sites.filter((site) => site.status === status);
+  const rows = shown.map((site) => renderRow(site, status)).join("");
+  const sentCount = shown.filter((site) => site.sentAt).length;
+  const progress =
+    status === "approved"
+      ? `<p>Emails sent: ${sentCount} of ${shown.length}</p>`
+      : "";
 
   return `<!doctype html>
 <html lang="en">
@@ -36,6 +39,7 @@ export function renderPage(sites: Site[], status: SiteStatus): string {
   th { text-align: left; }
   td { overflow-wrap: anywhere; }
   .error { color: #b00020; }
+  label { cursor: pointer; white-space: nowrap; }
   button { font: inherit; padding: 6px 14px; margin: 0 8px 8px 0; cursor: pointer; white-space: nowrap; }
   .button { display: inline-block; padding: 4px 12px; margin: 6px 0 10px; border: 1px solid; border-radius: 6px; text-decoration: none; }
   .draft td { border-top: none; padding-top: 0; }
@@ -43,6 +47,7 @@ export function renderPage(sites: Site[], status: SiteStatus): string {
 </style>
 <h1>Website review</h1>
 <nav>${tabs}</nav>
+${progress}
 <table>
 <tr><th>Screenshot</th><th>Website</th><th>Email</th><th>Decision</th><th>Google Maps</th></tr>
 ${rows || '<tr><td colspan="5">Nothing here yet.</td></tr>'}
@@ -76,7 +81,7 @@ function renderRow(site: Site, currentStatus: SiteStatus): string {
     )
     .join("");
 
-  return `<tr>
+  return `<tr id="${escapeHtml(getRowId(site.host))}">
 <td>${image}</td>
 <td><strong>${escapeHtml(site.name)}</strong><br>
 <a href="${escapeHtml(site.url)}" target="_blank" rel="noreferrer">${escapeHtml(site.host)}</a>
@@ -85,10 +90,25 @@ function renderRow(site: Site, currentStatus: SiteStatus): string {
 <td><form method="post" action="/decide">
 <input type="hidden" name="host" value="${escapeHtml(site.host)}">
 <input type="hidden" name="from" value="${currentStatus}">
-${buttons}</form></td>
+${buttons}</form>${currentStatus === "approved" ? renderSentMark(site) : ""}</td>
 <td><a href="${escapeHtml(getMapsUrl(site))}" target="_blank" rel="noreferrer">Open map</a><br>
 <small>${escapeHtml(site.address ?? "")}</small></td>
 </tr>${renderDraft(site)}`;
+}
+
+/** You tick it after sending the email yourself: the program only remembers the mark. */
+function renderSentMark(site: Site): string {
+  const date = site.sentAt
+    ? `<br><small>${new Date(site.sentAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</small>`
+    : "";
+  return `<form method="post" action="/sent">
+<input type="hidden" name="host" value="${escapeHtml(site.host)}">
+<label><input type="checkbox" name="sent"${site.sentAt ? " checked" : ""} onchange="this.form.submit()"> Email sent</label>${date}</form>`;
+}
+
+/** The row's anchor, so the page can scroll back to it after a click. */
+export function getRowId(host: string): string {
+  return `site-${host}`;
 }
 
 function renderEmails(site: Site): string {

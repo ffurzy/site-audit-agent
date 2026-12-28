@@ -21,6 +21,8 @@ const siteSchema = z.object({
   draft: emailSchema.optional(),
   auditError: z.string().optional(),
   emails: z.array(z.string()).optional(),
+  /** When you ticked "Email sent" on the review page. The program never sends anything itself. */
+  sentAt: z.string().optional(),
 });
 
 export type Site = z.infer<typeof siteSchema>;

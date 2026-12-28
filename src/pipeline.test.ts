@@ -80,6 +80,23 @@ test("a draft shows its text and a Gmail button for trusted emails only", () => 
   assert.equal(html.split("mail.google.com").length - 1, 1);
 });
 
+test('approved websites get an "Email sent" checkbox that keeps its mark', () => {
+  const site = { name: "A", url: "https://a.com", status: "approved" } as const;
+  const sites = [
+    { ...site, host: "a.com", sentAt: "2026-12-27T12:00:00.000Z" },
+    { ...site, host: "b.com" },
+    { ...site, host: "c.com", status: "new" } as const,
+  ];
+
+  const approved = renderPage(sites, "approved");
+  assert.equal(approved.split('name="sent"').length - 1, 2);
+  assert.equal(approved.split('name="sent" checked').length - 1, 1);
+  assert.ok(approved.includes("Emails sent: 1 of 2"));
+  assert.ok(approved.includes('<tr id="site-a.com">'));
+
+  assert.ok(!renderPage(sites, "new").includes('name="sent"'));
+});
+
 test("only missing findings get the manual check note", () => {
   assert.ok(format("missing").includes(CHECK_LINE));
   assert.ok(!format("stated").includes(CHECK_LINE));
